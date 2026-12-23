@@ -1,0 +1,29 @@
+Kullerbunt fuer GeoWorks 1 - Version 1.1
+========================================
+
+Kuller, die kleine gelbe Kugel, huepft gern. Halte sie mit dem Pad in der Luft
+und raeume alle bunten Steine ab. 12 Level, danach geht es schneller weiter.
+
+Installation
+  GeoWorks beenden, KULLERB.GEO nach GEOWORKS\WORLD kopieren, GeoWorks
+  starten und im GeoManager "Kullerbunt" doppelklicken.
+
+Bedienung
+  Maus bewegen          das Pad kommt zum Zeiger
+  Pfeil links/rechts    das Pad laeuft, solange die Taste gedrueckt ist
+  Klick, Leertaste      Kugel los / weiter
+  P                     Pause / weiter
+  N                     neues Spiel
+  T                     Ton ein / aus
+  V                     volle Fenstergroesse
+  F3                    Verlassen
+
+Geschenke (mit dem Pad fangen)
+  gruen     breites Pad            blau      zwei Kugeln mehr
+  tuerkis   Schneckentempo         Herz      ein Herz mehr
+  violett   Punkte
+
+Silbersteine schlafen und brauchen zwei Treffer.
+Rekord, Ton und Tempo: GEOWORKS\STATE\KULLERB.SAV
+
+Copyright 2026 Johannes Moeller, Apache-Lizenz 2.0.

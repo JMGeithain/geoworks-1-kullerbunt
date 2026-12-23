@@ -1,0 +1,49 @@
+# Kullerbunt Hilfe -> echtes Hilfefenster (tools/gen_helptext.py).
+# "H " Ueberschrift, "T " Text, "B " Aufzaehlung, "C " Fortsetzung einer
+# Aufzaehlung, "S " hervorgehobene Zeile, leere Zeile = Absatzende.
+S Zum Blättern in dieser Hilfe…
+B Die Bildlaufleiste rechts benutzen oder die Knöpfe Seite hoch und Seite runter unten im Fenster. Schließen oder Esc beendet die Hilfe.
+
+H WORUM GEHT ES?
+T Kuller, die kleine gelbe Kugel, hüpft gern. Halte sie mit dem Pad Hopsa in
+T der Luft und räume alle bunten Steine ab. Fällt die letzte Kugel ins Gras,
+T kostet das ein Herz.
+
+H BEDIENUNG
+B Maus bewegen: Das Pad kommt zum Zeiger.
+B Pfeil links und rechts: Das Pad läuft, solange die Taste gedrückt ist.
+B Klick, Leertaste oder Eingabe: Kuller hüpft los; auf einer Tafel geht es
+C weiter.
+B P: Pause. N: neues Spiel. T: Ton ein oder aus. V: volle Fenstergröße.
+T Trifft Kuller das Pad weit außen, fliegt sie schräger. So kannst du zielen.
+
+H STEINE
+B Bunter Stein: verschwindet beim ersten Treffer.
+B Silberstein: schläft. Der erste Treffer weckt ihn, der zweite räumt ihn ab.
+B Geschenkstein (rosa mit gelbem Band): lässt immer etwas fallen.
+T Auch andere Steine lassen ab und zu etwas fallen. Fang es mit dem Pad!
+
+H GESCHENKE
+B Grün: das Pad wird eine Weile breiter.
+B Blau: zwei Kugeln mehr. Ein Herz kostet es erst, wenn alle weg sind.
+B Türkis, die Schnecke: Kuller fliegt eine Weile langsamer.
+B Weiß mit Herz: ein Herz mehr, höchstens fünf.
+B Violett mit Stern: Punkte.
+
+H PUNKTE UND LEVEL
+T Jeder Stein, den Kuller trifft, ohne zwischendurch auf dem Pad zu landen, zählt mehr als der
+T davor. Es gibt zwölf Bilder. Danach beginnt es von vorn, und Kuller fliegt
+T mit jedem Level etwas schneller.
+
+H MENÜS
+B Spiel: Neues Spiel, Pause / Weiter, Volle Fenstergröße, Info über Kullerbunt
+C und Verlassen (F3).
+B Optionen: Ton ein / aus, langsamer oder schneller (gemütlich, normal, flott)
+C und Rekord löschen. Zum Löschen den Punkt zweimal nacheinander wählen.
+T Rekord, Ton und Tempo stehen in GEOWORKS\STATE\KULLERB.SAV.
+
+H FENSTER
+T Das Spiel öffnet sich in voller Größe und passt sich jedem Fenster an. Die
+T Steine warten, bis die Größe feststeht, und bauen sich dann auf. Änderst du
+T die Größe mitten im Spiel, bauen sich die übrigen Steine neu auf. Ab
+T etwa 1240 mal 760 Pixeln wird alles doppelt so groß.
