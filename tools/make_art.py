@@ -12,6 +12,8 @@ PAL = [(0,0,0),(0,0,170),(0,170,0),(0,170,170),(170,0,0),(170,0,170),(170,85,0),
 (BLACK,BLUE,GREEN,CYAN,RED,VIOLET,BROWN,LGREY,DGREY,LBLUE,LGREEN,LCYAN,LRED,T,YELLOW,WHITE) = range(16)
 OS = 8
 
+# Farbnummern der GEOS-Palette mit Namen, damit die Zeichenroutinen lesbar
+# bleiben.
 class C:
     """Leinwand in 8facher Groesse; done() waehlt je Pixel die haeufigste Farbe"""
     def __init__(s, w, h):
@@ -126,6 +128,8 @@ def heart(on, w=16):
 def bubble(c, col):
     c.ell(13,13,11.4,11.4,col,BLACK,1.1); c.arc(13,13,9,9,195,255,1.6,WHITE)
 
+# Geschenkbilder je Art zeichnen (breites Pad, Mehrfach, Schnecke, Herz,
+# Stern).
 def item(n):
     c = C(26,26)
     if n == 0:                               # breites Pad
@@ -172,6 +176,8 @@ def enc(a):
 
 WORD = 'Kullerbunt'
 COLS = [(LRED,YELLOW),(YELLOW,WHITE),(LGREEN,WHITE),(LCYAN,WHITE),(LBLUE,LCYAN)]
+# Alle Bilder in der Reihenfolge der SP_-Nummern erzeugen und als
+# art.inc/artdef.inc schreiben.
 def sprites():
     S = {}
     for f in range(8): S['BALL%d'%f] = ball(f)
@@ -187,6 +193,8 @@ def sprites():
     for i,ch in enumerate(WORD): S['L%d'%i] = letter(ch,*COLS[i%5])
     return S
 def rgb(a): return Image.fromarray(np.array(PAL,dtype=np.uint8)[a])
+# Bilder erzeugen und eine Vorschau schreiben, damit man das Ergebnis ohne
+# GeoWorks ansehen kann.
 def main():
     root = Path(__file__).resolve().parent.parent; S = sprites(); d = ['; erzeugt von tools/make_art.py']; o = d[:]; size = 0
     for i,n in enumerate(S): d.append('%%define SP_%s %d'%(n,i))

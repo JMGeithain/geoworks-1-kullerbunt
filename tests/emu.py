@@ -9,6 +9,8 @@ PAL = [(0,0,0),(0,0,170),(0,170,0),(0,170,170),(170,0,0),(170,0,170),(170,85,0),
        (85,85,85),(85,85,255),(85,255,85),(85,255,255),(255,85,85),(255,85,255),(255,255,85),(255,255,255)]
 R = {n: globals()['UC_X86_REG_' + n.upper()] for n in
      ('ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp', 'sp', 'ds', 'es', 'cs', 'ss', 'eflags')}
+# 8086-Emulator-Umgebung fuer die Tests: laedt das Programm, bildet die
+# Kernelaufrufe nach und erlaubt, Variablen zu lesen und zu setzen.
 class Emu:
     def __init__(self, binfile, mapfile, vw=630, vh=417, watch=True):
         self.vw, self.vh = vw, vh

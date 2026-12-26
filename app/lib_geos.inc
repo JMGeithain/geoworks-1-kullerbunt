@@ -13,6 +13,8 @@ section .met align=16 follows=.rel vstart=0
  dw (met_end-met_start)/4
 met_start:
 section .text
+; Kernelaufruf als Fernaufruf mit Nummer: Die Nummer steht an Stelle des
+; Segments und wird beim Laden durch das echte Kernel-Segment ersetzt.
 %macro KCALL 1
 %%c: db 0x9a
  dw %1,0
@@ -20,6 +22,8 @@ section .text
  dw %%c+1
 __?SECT?__
 %endmacro
+; Eine Methode des Prozesses anmelden: Nachrichtennummer und Einsprung in
+; die Methodentabelle schreiben.
 %macro G1_METHOD 2
 [section .met]
  dw %1,%2

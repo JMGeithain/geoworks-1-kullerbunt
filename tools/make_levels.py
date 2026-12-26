@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """tools/levels.txt -> app/levels.inc. Je Level: Zahl der Reihen, dann 14 Bytes
 je Reihe (0 leer, 1-7 Farbe, 8 Silber, 9 Geschenk)."""
+# Level aus der Textdatei levels.txt in Assembler-Daten wandeln: jedes
+# Zeichen ist ein Stein, die erste Zeile je Level seine Reihenzahl.
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; L = []
 for l in (R/'tools/levels.txt').read_text().splitlines():

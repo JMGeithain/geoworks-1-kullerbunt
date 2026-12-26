@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 LONG, NAME, TOKEN = b'Kullerbunt', b'kullerb ', b'KUBU'
 SAME = 0x4000                                   # Verweis im selben Block
 
+# Geruest-GEO lesen und in Kopf und Ressourcen zerlegen.
 def load(path):
     d = Path(path).read_bytes(); n, imp, exp = struct.unpack_from('<3H', d, 0xd0); p = 0x120+14*imp+4*exp; head = d[:p]
     sz = struct.unpack_from('<%dH'%n, d, p); p += 2*n
@@ -25,6 +26,8 @@ def load(path):
     rl = struct.unpack_from('<%dH'%n, d, p); p += 2*n
     fl = struct.unpack_from('<%dH'%n, d, p)
     return head, [[d[of[i]:of[i]+sz[i]], d[of[i]+(sz[i]+15&~15):of[i]+(sz[i]+15&~15)+rl[i]], fl[i]] for i in range(n)]
+# Fertige GEO-Datei schreiben: Kopf mit angepassten Laengen und Offsets,
+# dann die Ressourcen.
 def save(path, head, res):
     n = len(res); head = bytearray(head); struct.pack_into('<H', head, 0xd0, n); struct.pack_into('<H', head, 0x118, n)
     pos = len(head)+10*n; body = b''; of = []
@@ -57,6 +60,8 @@ def block(head, c):
 def text(s): return s.encode('mac_roman')
 def mon(s, m=0xff): return struct.pack('<HHBB', 1, 0, 0, m)+text(s)+b'\0'
 
+# Ablauf des Packens: Code, Relocation- und Methodentabelle aus dem
+# Assembler-Ergebnis lesen, in das Geruest einsetzen.
 def main(binf, mapf, helpd, icond, out):
     sym = {m[3]: int(m[1], 16) for m in re.finditer(r'^\s+([0-9A-F]+)\s+([0-9A-F]+)\s+(\S+)$', Path(mapf).read_text(), re.M)}
     raw = Path(binf).read_bytes(); rel0 = raw.index(b'GEORELOC', sym['var_end']); met0 = raw.index(b'GEOMETHO', rel0)

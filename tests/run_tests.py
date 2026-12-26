@@ -9,6 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *
 B, M, O = sys.argv[1:4]; os.makedirs(O, exist_ok=True)
 TITLE, READY, PLAY, PAUSE, CLEAR, OVER = range(6); NC = 126
+# Emulator mit einer Fenstergroesse starten und das Spiel bis zum Titel
+# laufen lassen.
 def new(vw, vh, files=None, watch=True, seed=0):
     e = Emu(B, M, vw, vh, watch); e.files = files if files is not None else {}; e.slept = seed; e.bios(); e.draw()
     assert e.b('mode') == TITLE and e.posted == 1 and e.b('running') == 1; return e
@@ -19,12 +21,15 @@ def same(e, what):
         a.save(O+'/teil.png'); e.img.save(O+'/voll.png'); raise AssertionError((what, ImageChops.difference(a, e.img).getbbox()))
 def ball(e, i=0):
     o = i*16; return e.sw('balls', o), e.sw('balls', o+2), e.sw('balls', o+4), e.sw('balls', o+6), e.b('balls', o+8)
+# Bot, der das Pad unter die Kugel stellt und so jedes Level zu Ende spielen
+# kann.
 def bot(e, off):
     """Maus unter die tiefste fallende Kugel"""
     b = [q for q in (ball(e, i) for i in range(6)) if q[4] == 1]
     if b:
         q = max(b, key=lambda q: (q[3] > 0, q[1])); s = e.w('scale'); e.mouse(int((q[0]/16 + off*e.w('pw')*.4)*s))
 def hearts(e): e.wb('lives', 5); e.wb('huddirty', e.b('huddirty') | 4)
+# Spiel in den Bereit-Zustand bringen: Mauer abwarten, Kugel auf dem Pad.
 def ready(e):
     n = 0
     while not e.b('built'): e.step(); n += 1; assert n < 200

@@ -29,6 +29,8 @@
 %include "levdef.inc"
 %define PROCESS_CLASS 0x40
 %define FONT_UI  0x0202             ; Berkeley
+; Die festen Groessen stehen bewusst am Anfang: HUD-Leiste, groesstes
+; Teilbild und groesstes Spielfeld begrenzen alle Puffer im Arbeitsblock.
 %define HUDH 22                     ; Leiste oben
 %define MAXR 96                     ; groesstes Teilbild
 %define PNW 316                     ; Tafel
@@ -42,6 +44,8 @@
 %define BLKSIZE O_HILL+(MAXW+100)*4
 %define TRANSP 13
 
+; Ein Level ist immer 14 Spalten breit und hoechstens 9 Reihen hoch; die
+; Steinbreite ergibt sich erst aus der Fensterbreite (layout).
 %define COLS 14
 %define MAXROWS 9
 %define NC   COLS*MAXROWS
@@ -52,6 +56,7 @@
 %define PADY 48                     ; Pad ueber dem unteren Rand
 
 ; Spielzustand
+; Der Spielzustand (mode) ist eine kleine Zustandsmaschine.
 %define M_TITLE 0
 %define M_READY 1                   ; Kugel liegt auf dem Pad
 %define M_PLAY  2
@@ -71,6 +76,7 @@
 %define I_STAR  4
 
 ; Kugel
+; Eine Kugel ist ein fester 16-Byte-Satz.
 %define B_X    0                    ; Mitte, 1/16 Pixel
 %define B_Y    2
 %define B_VX   4                    ; je Teilschritt, Laenge 48 = 3 Pixel
@@ -85,6 +91,8 @@
 %define NOX    0x8000
 
 ; Figur (slot)
+; Figuren (slots) haben alle denselben 32-Byte-Satz: Art, Zustand, Ort und
+; Tempo in 1/16 Pixel, Bildnummer, Spiegelung und Farbtabelle.
 %define A_TYPE 0
 %define A_ST   1
 %define A_X    2                    ; 1/16 Pixel
@@ -107,6 +115,8 @@
 %define ASIZE  32
 %define NOSPR  0xff
 
+; Die T_-Arten sind Indizes in die handlers-Tabelle am Dateiende: jede Figur
+; bekommt pro Schritt ihren Handler aufgerufen.
 %define T_STAT  1
 %define T_CLOUD 2
 %define T_TWK   3
@@ -118,6 +128,8 @@
 %define T_LOGO  9
 
 ; Plaetze der Figuren, von hinten nach vorn
+; Die Plaetze sind von hinten nach vorn sortiert: erst Himmelskoerper,
+; Wolken, Sterne, Blumen und Fliegen hinter den Steinen, ab S_FG die
 %define S_SUN   0
 %define S_CLOUD 1
 %define S_TWK   4
@@ -130,6 +142,8 @@
 %define NS      S_LOGO+NLOGO
 %define SLOT(n) (slots+(n)*ASIZE)
 
+; Vier einzelne Schiebebefehle statt eines Schiebezaehlers: der 8086 kennt
+; kein Schieben um mehr als 1 ohne CL, und so bleibt CL frei.
 %macro SHR4 1
  shr %1,1
  shr %1,1
@@ -150,6 +164,7 @@
 %endmacro
 
 ; Prozessdaten, wie in der SDK-Vorlage / Sokoban
+; Prozessdaten liegen an festen Offsets im Prozessblock (SDK-Vorlage).
 %define V_WIN     0xAE
 %define V_ODS     0xC0
 %define V_OSI     0xC2
@@ -167,6 +182,7 @@
 %define VIS_CHUNK 0x22
 %define MSG_TICK  0x0c30
 
+; Methoden der Ansicht kommen mit DS auf die Oberflaeche herein.
 %macro VIS_ENTER 0
  mov [es:V_ODS],ds
  mov [es:V_OSI],si
@@ -185,6 +201,8 @@ G1_METHOD 0x0c03, info_menu
 G1_METHOD 0x0c04, info_ok
 G1_METHOD MSG_TICK, tick
 G1_METHOD 0x0005, meta_detach
+; Die Klassentabelle meldet der Oberflaeche, welche Nachrichten diese
+; Ansicht selbst beantwortet: Zeichnen, Tastatur, Maus, Menuepunkte.
 vis_class_table:
  db 'G1VISCLS'
  dw 13
@@ -195,6 +213,8 @@ vis_class_table:
  dw m_sound,m_slower,m_faster,m_clear
  dw m_new,m_pause,m_full
 
+; Start des Prozesses: Fenster als geschlossen markieren und an die
+; Oberklasse weitergeben.
 app_open:
  push es
  pop ds
@@ -206,12 +226,15 @@ app_open:
 ; The application ends: stop the tick loop before its window goes away. A tick
 ; that draws while GEOS closes the window ends in "bad handle passed to
 ; system" (seen in GeoWorks 1.28).
+; Abmelden (z.
 meta_detach:
  mov word [es:V_WIN],0
  mov di,PROCESS_CLASS
  KCALL 489
  retf
 
+; Schliessen wie meta_detach, nur ohne Weitergabe an die Oberklasse; CX=0
+; meldet der Oberflaeche, dass nichts zurueckgehalten wird..
 app_close:
  mov word [es:V_WIN],0
  xor cx,cx
@@ -222,6 +245,7 @@ meta_attach:
  KCALL 489
  retf
 
+; Die Ansicht wurde geschlossen.
 view_closed:
  cmp word [V_INFO],0
  je .main
@@ -236,6 +260,8 @@ view_closed:
 
 ; ---------------------------------------------------------------- info dialog
 ; Unveraendert aus Wichtelwurf 1.0 (BeispielApp 2.4).
+; Menuepunkt Info: Dialog als offen merken und per Nachricht an das
+; Oberflaechen-Objekt oeffnen lassen, statt ihn selbst zu zeichnen.
 info_menu:
  mov word [V_INFO],1
  mov ax,0x4197                    ; MSG_GEN_INTERACTION_INITIATE
@@ -246,6 +272,8 @@ info_menu:
 info_ok:
  retf
 
+; Tastatur im Info-Dialog: nur ESC schliesst ihn selbst, alles andere geht
+; unveraendert an die Oberflaeche weiter (z.
 info_kbd:
  test dl,0x81
  jnz .pass
@@ -262,6 +290,8 @@ info_kbd:
  KCALL 489
  retf
 
+; Gemeinsamer Weg fuer Nachrichten an Oberflaechen-Objekte: Handle der
+; Oberflaechen-Ressource holen und die Nachricht mit ObjMessage senden.
 info_ui_call:
  push bx
  push di
@@ -275,6 +305,8 @@ info_ui_call:
  pop bx
  ret
 
+; Der Info-Dialog muss neu gezeichnet werden: eigenen Grafikzustand anlegen,
+; Update beginnen, malen und den Zustand wieder freigeben.
 info_exposed:
  mov di,cx
  KCALL 211                        ; GrCreateState
@@ -285,6 +317,7 @@ info_exposed:
  KCALL 212                        ; GrDestroyState
  retf
 
+; Fenstergrenzen des Dialogs holen und daraus die Zeichenflaeche ableiten.
 info_bounds:
  push di
  KCALL 440                        ; GrGetWinBounds
@@ -315,6 +348,8 @@ info_bounds:
  mov [V_FH],dx
  ret
 
+; Info-Dialog malen: erst die graue Flaeche fuellen, dann Logo und die
+; Zeilen aus info_tab.
 info_paint:
  mov al,C_DLG
  push di
@@ -439,6 +474,8 @@ info_center:
  dw %2
  db %3,0
 %endmacro
+; Die Zeilen des Info-Fensters als Tabelle: Schriftgroesse, Abstand zur
+; vorigen Zeile und Text.
 info_tab:
  INFO 12,6,'Kullerbunt'
  INFO 12,24,'Version 1.1'
@@ -456,6 +493,8 @@ info_tab:
 
 ; ---------------------------------------------------------------- Menues
 ; Sie aendern nur den Zustand; gezeichnet wird beim naechsten Tick.
+; Menue Neu: nur wenn das Spiel schon angelegt ist, sonst wuerde ein
+; Neustart vor dem ersten Zeichnen mit unbekannter Groesse rechnen..
 m_new:
  VIS_ENTER
  cmp byte [cs:inited],0
@@ -463,6 +502,8 @@ m_new:
  call new_game
 .r:
  jmp vis_ret
+; Menue Pause schaltet denselben Zustand um wie die Taste P; die eigentliche
+; Logik steht einmal in toggle_pause..
 m_pause:
  VIS_ENTER
  call toggle_pause
@@ -475,6 +516,7 @@ m_sound:
  VIS_ENTER
  call toggle_sound
  jmp vis_ret
+; Tempo eine Stufe langsamer, aber nicht unter die langsamste Stufe.
 m_slower:
  VIS_ENTER
  mov al,[cs:tempo]
@@ -484,6 +526,7 @@ m_slower:
 .set:
  call set_tempo
  jmp vis_ret
+; Tempo eine Stufe schneller, gedeckelt auf die schnellste Stufe.
 m_faster:
  VIS_ENTER
  mov al,[cs:tempo]
@@ -493,6 +536,8 @@ m_faster:
 .set:
  call set_tempo
  jmp vis_ret
+; Rekord loeschen verlangt zweimaliges Waehlen innerhalb der Frist suret,
+; damit ein Fehlklick den Rekord nicht vernichtet.
 m_clear:                             ; Rekord loeschen: zweimal waehlen
  VIS_ENTER
  cmp word [cs:suret],0
@@ -510,6 +555,7 @@ m_clear:                             ; Rekord loeschen: zweimal waehlen
 .r:
  jmp vis_ret
 
+; AL ist die Tempstufe.
 set_tempo:                           ; AL = 0 gemuetlich, 1 normal, 2 flott
  mov [cs:tempo],al
  xor ah,ah
@@ -519,6 +565,7 @@ set_tempo:                           ; AL = 0 gemuetlich, 1 normal, 2 flott
  call message
  jmp save_game
 
+; Ton an/aus umschalten.
 toggle_sound:
  xor byte [cs:soundon],1
  call sound_off
@@ -530,6 +577,8 @@ toggle_sound:
  call message
  jmp save_game
 
+; Pause nur aus Zustaenden heraus, in denen gespielt wird oder die Kugel
+; bereitliegt.
 toggle_pause:
  mov al,[cs:mode]
  cmp al,M_PAUSE
@@ -553,6 +602,7 @@ toggle_pause:
  ret
 
 ; AL = 1: Tafel zeigen, 0: wegnehmen (gezeichnet wird in render_all)
+; Tafel (Mitte des Bildschirms) ein- oder ausblenden wollen.
 set_panel:
  mov [cs:panelwant],al
  mov byte [cs:panelchg],1
@@ -561,6 +611,8 @@ set_panel:
 
 ; MSG_GEN_DISPLAY_SET_MAXIMIZED an das Hauptfenster; dieselbe Nachricht wie
 ; "Maximieren" im Fenstermenue von MOTIF.GEO
+; Fenster maximieren lassen: Nachricht an das Hauptfenster mit den Werten
+; wie in MOTIF.GEO (siehe README).
 maximize:
  push bp
  mov ax,0x41c2
@@ -573,6 +625,8 @@ maximize:
  ret
 
 ; SI = Text (mit 0 am Ende): kurz in der Leiste zeigen
+; Kurze Mitteilung in der Leiste setzen: Textzeiger und Anzeigedauer merken
+; und die Leiste als veraendert markieren.
 message:
  mov [cs:msgptr],si
  mov word [cs:msgt],80
@@ -580,6 +634,8 @@ message:
  ret
 
 ; ---------------------------------------------------------------- Vis-Objekt
+; Erstes Zeichnen der Ansicht: Fenster als offen merken, beim ersten Mal das
+; Spiel anlegen, Groesse uebernehmen und alles neu malen.
 vis_draw:
  VIS_ENTER
  mov word [V_WIN],1
@@ -611,6 +667,7 @@ vis_draw:
  call fill_rect
  jmp vis_ret
 
+; Ein Teil des Fensters wurde wieder sichtbar.
 vis_exposed:
  VIS_ENTER
  mov word [V_WIN],1
@@ -619,6 +676,8 @@ vis_exposed:
 
 ; Fenster zu oder Symbol: der Tick muss anhalten (Zeichnen ohne Fenster ist
 ; ein schwerer Fehler) und der Lautsprecher schweigen.
+; Ansicht geschlossen: Tick anhalten (V_WIN=0), Ton aus, Nachricht an die
+; Oberklasse.
 vis_closed:
  VIS_ENTER
  mov word [V_WIN],0
@@ -626,11 +685,14 @@ vis_closed:
  mov ax,0x0057
  jmp vis_super
 
+; Rueckweg aller Ansichts-Methoden: DS:SI der Oberflaeche wiederher-
+; stellen, die VIS_ENTER gerettet hatte, dann fern zurueckkehren..
 vis_ret:
  mov si,[V_OSI]
  mov ds,[V_ODS]
  retf
 
+; Nachricht unveraendert an die Oberklasse der Ansicht weitergeben.
 vis_super:
  push ds
  pop es
@@ -643,6 +705,8 @@ vis_super:
 ; Tasten: DL Bit 0 = losgelassen, Bit 7 = Umschalttaste. Die Pfeile wirken,
 ; solange sie gedrueckt sind (keydir); keyt haelt das Pad auch dann an, wenn das
 ; Loslassen einmal nicht gemeldet wird.
+; Tastatur im Spiel: Pfeile bewegen das Pad, Leertaste/Klick startet, P
+; pausiert, weitere Tasten stehen in der Hilfe.
 vis_kbd_char:
  VIS_ENTER
  cmp byte [cs:inited],0
@@ -716,6 +780,8 @@ vis_kbd_char:
  jmp vis_ret
 
 ; Klick, Leertaste oder Eingabe
+; Weiter geht es: je nach Zustand Level starten, Kugel abwerfen oder aus der
+; Pause zurueck.
 go_on:
  cmp byte [cs:laid],0
  je .r
@@ -743,6 +809,8 @@ go_on:
  ret
 
 ; Linke Maustaste
+; Mausklick ins Fenster: Pad an die Maus haengen, Klick als go_on werten
+; (Start/Weiter) und der Oberflaeche melden, dass der Klick verbraucht ist.
 vis_start_select:
  VIS_ENTER
  call mouse_at
@@ -751,6 +819,8 @@ vis_start_select:
  jmp vis_ret
 
 ; Mausbewegung: das Pad kommt zum Zeiger
+; Mausbewegung: Zeigerposition merken, das Pad folgt ihr im naechsten
+; Schritt.
 vis_ptr:
  VIS_ENTER
  push cx
@@ -763,6 +833,8 @@ vis_ptr:
  mov ax,0x007a
  jmp vis_super
 
+; Maus-x in Spielfeld-Koordinaten umrechnen: bei Doppelpixeln (scale=2)
+; halbieren, sonst stuende das Pad bei grossen Fenstern doppelt so weit..
 mouse_at:                            ; CX = x im Fenster
  mov ax,cx
  cmp word [cs:scale],1
@@ -777,6 +849,7 @@ mouse_at:                            ; CX = x im Fenster
  ret
 
 ; ---------------------------------------------------------------- Tick
+; Sich selbst die naechste Tick-Nachricht in die Warteschlange legen.
 post_tick:
  KCALL 149                       ; GeodeGetProcessHandle -> BX
  mov ax,MSG_TICK
@@ -789,6 +862,10 @@ post_tick:
  ret
 
 ; credit = Schritte, die laut Uhr noch fehlen (zwei je BIOS-Zaehlung)
+; Herzschlag des Spiels. Aus dem BIOS-Zaehler (18,2 Hz) wird berechnet,
+; wie viele 1/36-s-Schritte seit dem letzten Tick fehlen; credit ist
+; dieses Guthaben, gedeckelt, damit ein langsamer Rechner nicht mit
+; einem Sprung nachholt, sondern Bilder auslaesst. Danach Schritte
 tick:
  push es
  pop ds
@@ -859,6 +936,10 @@ tick:
  retf
 
 ; ---------------------------------------------------------------- Spielablauf
+; Einmaliger Aufbau: Arbeitsblock fuer die Teilbilder anlegen (gesperrt
+; und genullt, damit alle Puffer definiert leer sind), Zufallskeim und
+; BIOS-Zaehler aus der Uhr holen, Spielstand laden, Kugeln und Figuren
+; als nie gezeichnet markieren und den Titelzustand vorbereiten.
 init_game:
  mov ax,BLKSIZE
  mov cx,0xc000
@@ -897,6 +978,8 @@ init_game:
 .r:
  ret
 
+; Neues Spiel von vorn: drei Leben, null Punkte, erstes Level,
+; Geschwindigkeitsrunde zurueck.
 new_game:
  cmp byte [cs:laid],0
  je .r
@@ -908,6 +991,8 @@ new_game:
 .r:
  ret
 
+; Ein Level weiter; die Runde erhoeht die Kugelgeschwindigkeit ein wenig,
+; aber nur bis zu einer Grenze, damit spaete Level spielbar bleiben.
 next_level:
  mov ax,[cs:level]
  inc ax
@@ -917,6 +1002,8 @@ next_level:
  inc byte [cs:round]
 
 ; Level [level] beginnen: neuer Himmel, die Steine bauen sich auf
+; Level beginnen: Steine laden, Himmelsthema und Deko setzen, Kugel aufs
+; Pad, Zustand bereit, Tafel weg, alles neu zeichnen und den Startton
 start_level:
  call load_level
  call theme
@@ -930,6 +1017,8 @@ start_level:
  jmp play_sound
 
 ; Steine des Levels in die Felder holen; sie sind noch unsichtbar
+; Leveldaten in die Felder kopieren: Zeilenzahl, Steinarten, Treffer- punkte
+; (Silber braucht zwei), Gesichter zur Mitte, Effekte loeschen.
 load_level:
  mov ax,[cs:level]
  xor dx,dx
@@ -986,6 +1075,8 @@ load_level:
  jb .e
 
 ; Aufbau von vorn: alle Steine auf null, warten, bis die Groesse feststeht
+; Aufbau von vorn beginnen, etwa nach Groessenaenderung: Wachstums- uhr auf
+; minus SETTLE stellen, damit erst die Groesse ruhig stehen muss.
 restart_build:
  mov word [cs:bclk],-SETTLE
  mov byte [cs:built],0
@@ -998,6 +1089,7 @@ restart_build:
  ret
 
 ; eine Kugel aufs Pad legen, die anderen weg
+; Alle Kugeln wegnehmen und genau eine aufs Pad legen (Zustand 2).
 put_on_pad:
  mov bx,balls
 .b:
@@ -1008,6 +1100,7 @@ put_on_pad:
  mov byte [cs:balls+B_ST],2
  ret
 
+; Kugel abwerfen, aber erst wenn die Mauer fertig gewachsen ist.
 launch:
  cmp byte [cs:built],0           ; erst muss die Mauer stehen
  je .r
@@ -1028,6 +1121,7 @@ launch:
  ret
 
 ; AX = Richtung 0..32 (links flach .. rechts flach), BX = Kugel
+; Richtungsnummer in Geschwindigkeitsvektor uebersetzen.
 set_dir:
  shl ax,1
  shl ax,1
@@ -1039,6 +1133,10 @@ set_dir:
  ret
 
 ; 1/36 Sekunde
+; Ein 1/36-s-Schritt der ganzen Welt: erst alle Figuren ueber ihre
+; Handler bewegen, dann Fristen herunterzaehlen (Rekord-Rueckfrage,
+; Mitteilung, Trauer- und Quetschzeit), Mauer wachsen lassen, Stein-
+; gesichter pflegen, Pad bewegen und zuletzt je nach Zustand spielen
 step:
  cmp byte [cs:wantmax],0
  je .nm
@@ -1100,6 +1198,10 @@ step:
  ret
 
 ; Die Steine wachsen in einer Welle von links unten nach rechts oben
+; Die Steine wachsen in einer Welle von links unten nach rechts oben:
+; die Verzoegerung je Stein ist 3*Reihe + 2*Spalte Schritte, danach
+; waechst er in FULLG Stufen. Dazu steigt eine Tonleiter. Erst wenn
+; alle voll gewachsen sind, gilt built und die Kugel darf los.
 step_build:
  cmp byte [cs:built],0
  jne .r
@@ -1170,6 +1272,8 @@ step_build:
 
 ; Gesichter der Steine: blinzeln und der Kugel nachschauen. Je Schritt nur
 ; sechs Steine, damit auch langsame Rechner mitkommen.
+; Steingesichter pflegen: Blinzelzeiten herunterzaehlen, ab und zu ein
+; zufaelliger Stein blinzelt.
 step_cells:
  xor di,di
 .t:
@@ -1242,6 +1346,8 @@ step_cells:
  ret
 
 ; Pad: zur Maus oder in Richtung der gedrueckten Pfeiltaste
+; Pad bewegen: Breite weich an die Zielbreite angleichen (Geschenk breites
+; Pad laeuft hier aus).
 step_pad:
  cmp word [cs:widet],0
  je .w
@@ -1345,6 +1451,8 @@ step_pad:
 .r:
  ret
 
+; Spielen: Schneckentempo-Frist abzaehlen, dann jede fliegende Kugel in
+; Teilschritten bewegen (ball_sub).
 step_play:
  cmp word [cs:snailt],0
  je .sp
@@ -1416,6 +1524,7 @@ step_play:
 .r:
  ret
 
+; Level geschafft: Zustand wechseln, Bonus gutschreiben, Rekord ggf.
 won:
  mov byte [cs:mode],M_CLEAR
  mov word [cs:wint],0
@@ -1425,6 +1534,8 @@ won:
  mov si,snd_win
  jmp play_sound
 
+; Kugel verloren: Geschenkwirkungen und Serie enden, Trauerzeit fuer das
+; Pad-Gesicht setzen und ein Leben abziehen.
 lost:
  mov byte [cs:sadt],50
  mov word [cs:widet],0
@@ -1452,6 +1563,8 @@ lost:
  jmp play_sound
 
 ; Level geschafft: die Kugeln schweben davon, Sterne spruehen, dann die Tafel
+; Nach dem Sieg fliegen die Kugeln noch aus und die Effekte laufen zu Ende,
+; damit der Abschluss nicht abrupt einfriert.
 step_clear:
  mov bx,balls
 .b:
@@ -1490,6 +1603,8 @@ step_clear:
 .r:
  ret
 
+; Punkte addieren, gedeckelt auf 65000, damit der 16-Bit-Zaehler nie
+; ueberlaeuft und als kleine Zahl weiterzaehlt.
 add_score:                           ; AX dazu, hoechstens 65000
  add ax,[cs:score]
  jc .max
@@ -1502,6 +1617,8 @@ add_score:                           ; AX dazu, hoechstens 65000
  or byte [cs:huddirty],2
  ret
 
+; Rekord nur speichern, wenn er wirklich gebrochen ist; sonst bleibt die
+; Datei unangetastet.
 save_record:
  mov ax,[cs:score]
  cmp ax,[cs:record]
@@ -1516,6 +1633,10 @@ save_record:
 
 ; ---------------------------------------------------------------- Kugel
 ; BX = Kugel, ein Teilschritt (3 Pixel): erst waagerecht, dann senkrecht
+; Ein Teilschritt einer Kugel: Position fortschreiben, an Waenden und
+; Decke abprallen, Pad-Treffer mit Winkel je nach Trefferstelle,
+; Steintreffer ueber hit pruefen. Unten heraus heisst verloren.
+; Teilschritte sind noetig, damit die Kugel pro Schritt weniger als
 ball_sub:
  mov ax,[cs:bx+B_X]
  add ax,[cs:bx+B_VX]
@@ -1596,6 +1717,8 @@ ball_sub:
 .r:
  ret
 
+; Leiser Wandton, aber nur wenn gerade kein wichtigerer Ton laeuft
+; (play_soft), damit Treffer- und Geschenktoene nicht uebertoent werden..
 wall_tone:
  push si
  mov si,snd_wall
@@ -1605,6 +1728,8 @@ wall_tone:
 
 ; Kugel (BX) an der Stelle AX, DX: beruehrt sie Steine? CF = 1: ja, und jeder
 ; beruehrte Stein bekommt einen Treffer. Merkt sich hx, hy. Erhaelt BX.
+; Pruefen, ob die Kugel an dieser Stelle einen Stein trifft: Zelle aus der
+; Position rechnen, leere und noch wachsende Zellen auslassen.
 hit:
  mov [cs:hx],ax
  mov [cs:hy],dx
@@ -1697,6 +1822,8 @@ hit:
  ret
 
 ; Stein DI (Reihe hr, Spalte hc) wird getroffen
+; Ein Stein wurde getroffen: Trefferpunkte abziehen, bei null Stein
+; entfernen, Splitter und ggf.
 damage:
  mov byte [cs:cdirty+di],1
  dec byte [cs:chp+di]
@@ -1757,6 +1884,8 @@ damage:
 
 ; ---- Hilfen fuer Figuren
 ; AL = Nummer -> BX
+; Figuren-Nummer in Zeiger umrechnen: Nummer mal Satzgroesse (32) plus
+; Tabellenanfang.
 slot_ptr:
  xor ah,ah
  mov bx,ax
@@ -1765,6 +1894,7 @@ slot_ptr:
  add bx,slots
  ret
 ; BX = Figur: frei machen; was auf dem Bildschirm steht, bleibt bekannt
+; Figurenplatz leeren: keine Art, Zaehler null, kein Bild.
 clear_slot:
  mov byte [cs:bx+A_TYPE],0
  mov byte [cs:bx+A_ST],1
@@ -1776,6 +1906,7 @@ clear_slot:
  ret
 
 ; AX = erster Platz, CX = Anzahl -> BX = freier Platz, CF = 1: keiner
+; Ersten freien Figurenplatz in einem Bereich suchen (z.
 free_slot:
  call slot_ptr
 .l:
@@ -1789,6 +1920,8 @@ free_slot:
  call clear_slot
  clc
  ret
+; Einfacher Zufallsgenerator (linearer Kongruenzgenerator): Keim mit 25173
+; malnehmen und die hohen Bits nehmen.
 random:                              ; -> AX = 0..32767
  push dx
  mov ax,[cs:seed]
@@ -1803,6 +1936,7 @@ random:                              ; -> AX = 0..32767
  ret
 
 ; AX = Grenze -> AX = 0..Grenze-1
+; Zufallszahl unter einer Grenze: Rest der Division durch die Grenze.
 rnd_ax:
  push dx
  push cx
@@ -1815,6 +1949,7 @@ rnd_ax:
  pop dx
  ret
 
+; Figur ist fertig: Art und Bild loeschen.
 gone:
  mov byte [cs:bx+A_TYPE],0
  mov byte [cs:bx+A_SPR],NOSPR
@@ -1822,11 +1957,15 @@ h_stat:
  ret
 
 ; Sternchen sprueht bei AX, DX (mit Ton)
+; Sternchen spruehen lassen (puff) und den passenden Ton dazu, aber nur wenn
+; kein wichtigerer Ton laeuft..
 spark:
  call puff
  mov si,snd_spark
  jmp play_soft
 ; Woelkchen bei AX, DX (Mitte)
+; Woelkchen aus mehreren Effekt-Figuren an einer Stelle erzeugen, jede mit
+; eigener Richtung und Lebensdauer.
 puff:
  push ax
  push dx
@@ -1846,6 +1985,8 @@ puff:
  mov [cs:bx+A_Y],dx
 .r:
  ret
+; Handler der Woelkchen: Bild je drei Schritte wechseln und nach dem letzten
+; Bild verschwinden.
 h_poff:                              ; je Bild 3 Schritte
  mov ax,[cs:bx+A_T]
  mov cl,3
@@ -1858,6 +1999,8 @@ h_poff:                              ; je Bild 3 Schritte
  ret
 
 ; Splitter in der Farbe des Steins, vom Punkt kx, ky
+; Splitter eines zerbrochenen Steins erzeugen: kleine Figur mit
+; Anfangsgeschwindigkeit und Farbtabelle des Steins.
 shard:
  mov ax,S_EFF
  mov cx,S_ITEM-S_EFF
@@ -1890,6 +2033,8 @@ shard:
  mov [cs:bx+A_MAP],ax
 .r:
  ret
+; Splitter fliegen mit Schwerkraft und verschwinden, sobald sie den
+; Bildschirm verlassen.
 h_shard:
  mov ax,[cs:bx+A_VX]
  add [cs:bx+A_X],ax
@@ -1909,6 +2054,8 @@ h_shard:
  ret
 
 ; Geschenk faellt aus dem Stein bei kx, ky
+; Geschenk aus einem zerbrochenen Geschenkstein fallen lassen: Art aus der
+; gewichteten Tabelle ziehen, Figur im Geschenkbereich anlegen.
 item_new:
  mov ax,S_ITEM
  mov cx,S_LOGO-S_ITEM
@@ -1937,6 +2084,7 @@ item_new:
  mov [cs:bx+A_Y],ax
 .r:
  ret
+; Geschenk sinkt langsam und pendelt dabei seitlich.
 h_item:                              ; sinkt und pendelt dabei
  cmp byte [cs:mode],M_PLAY
  je .go
@@ -1997,21 +2145,30 @@ h_item:                              ; sinkt und pendelt dabei
 .r:
  ret
 
+; Geschenk breites Pad: Frist setzen, step_pad verbreitert weich und laesst
+; das Pad nach Ablauf ebenso weich wieder schrumpfen..
 it_wide:
  mov word [cs:widet],36*20
  ret
+; Geschenk Schneckentempo: Frist setzen, step_play bewegt die Kugeln in
+; dieser Zeit langsamer.
 it_snail:
  mov word [cs:snailt],36*12
  ret
+; Geschenk Herz: ein Leben dazu, aber hoechstens fuenf; ist das schon
+; erreicht, gibt es stattdessen Sternenpunkte.
 it_heart:
  cmp byte [cs:lives],5
  jae it_star
  inc byte [cs:lives]
  or byte [cs:huddirty],4
  ret
+; Geschenk Stern: Punkte gutschreiben.
 it_star:
  mov ax,250
  jmp add_score
+; Geschenk Mehrfach: zwei zusaetzliche Kugeln von der ersten fliegenden aus
+; mit anderen Richtungen starten.
 it_multi:                            ; zwei Kugeln mehr, von der ersten aus
  cmp byte [cs:mode],M_PLAY
  jne it_star
@@ -2051,6 +2208,8 @@ it_multi:                            ; zwei Kugeln mehr, von der ersten aus
  ret
 
 ; Wolken ziehen langsam, jede in ihrem Tempo; am Rand geht es links weiter
+; Wolken ziehen langsam ueber den Himmel und kommen auf der anderen Seite
+; wieder herein.
 h_cloud:
  mov ax,[cs:bx+A_P]
  add ax,[cs:bx+A_X]
@@ -2067,6 +2226,8 @@ h_cloud:
  mov [cs:bx+A_X],ax
  ret
 
+; Sterne funkeln: Bild aus der Uhr plus eigener Phase waehlen, damit nicht
+; alle Sterne im Gleichtakt blinken.
 h_twk:                               ; Sterne funkeln
  mov si,[cs:clk]
  shr si,1
@@ -2128,6 +2289,7 @@ h_fly:
  ret
 
 ; Buchstabe des Schriftzugs: huepft in einer Welle, nur auf dem Titelbild
+; Schriftzug im Titel: jeder Buchstabe ist eine Figur und huepft versetzt.
 h_logo:
  cmp byte [cs:mode],M_TITLE
  jne .hide
@@ -2158,6 +2320,7 @@ h_logo:
 
 ; ---------------------------------------------------------------- Ton
 ; wie play_sound, aber nur, wenn gerade nichts anderes klingt
+; Ton nur spielen, wenn gerade keiner laeuft.
 play_soft:
  cmp word [cs:sndptr],0
  jne .r
@@ -2166,6 +2329,8 @@ play_soft:
  ret
 
 ; SI = Folge aus (Teiler, Schritte), 0 = Ende
+; Tonfolge starten: Zeiger auf die Ton-Tabelle merken und den ersten Ton
+; sofort ausgeben.
 play_sound:
  cmp byte [cs:soundon],0
  je .r
@@ -2174,6 +2339,8 @@ play_sound:
 .r:
  ret
 
+; Tonfolge einen Schritt weiter: Dauer des laufenden Tons abzaehlen, dann
+; den naechsten Teiler an den Lautsprecher geben oder am Ende abschalten.
 sound_step:
  cmp word [cs:sndptr],0
  je .r
@@ -2202,6 +2369,7 @@ sound_step:
 .r:
  ret
 
+; Ton sofort abschalten und die Folge vergessen.
 sound_off:
  mov word [cs:sndptr],0
  cmp byte [cs:beeping],0
@@ -2215,6 +2383,8 @@ sound_off:
 
 ; ---------------------------------------------------------------- Zeichnen
 ; GState ausserhalb von MSG_VIS_DRAW; CF = 1: kein Fenster
+; Direktes Zeichnen vorbereiten: Ansicht sperren und ihren Grafik- zustand
+; holen.
 begin_direct:
  push si
  push bp
@@ -2235,6 +2405,7 @@ begin_direct:
  stc
  ret
 
+; Zeichnen beginnen, wenn Fenster offen und Groesse bekannt ist.
 gs_begin:
  cmp word [V_WIN],0
  je .no
@@ -2255,9 +2426,12 @@ gs_begin:
  stc
  ret
 
+; Grafikzustand wieder freigeben.
 gs_end:
  mov di,[cs:gstate]
  KCALL 212                       ; GrDestroyState
+; DS:SI der Oberflaeche nach dem Zeichnen wiederherstellen, weil das
+; Zeichnen DS auf den Prozess gestellt hatte..
 gs_restore:
  mov ax,[cs:sv_ods]
  mov [V_ODS],ax
@@ -2266,6 +2440,7 @@ gs_restore:
  ret
 
 ; DI = GState: Ursprung des Fensters auf 0,0; Groesse -> vw, vh
+; Fenstergrenzen holen und Breite/Hoehe merken.
 win_bounds:
  mov [cs:gstate],di
  push di
@@ -2299,6 +2474,10 @@ win_bounds:
 
 ; Fenstergroesse vw, vh -> Vergroesserung und Spielfeld. Aendert sich etwas,
 ; wird alles neu eingeteilt und die Mauer baut sich neu auf.
+; Alles an die Fenstergroesse anpassen: Massstab (einfach/doppelt),
+; Spielfeld, Steinbreite und -hoehe, Padgroesse und -geschwindigkeit,
+; Himmel und Huegel neu berechnen. Nur bei wirklich geaenderter
+; Groesse, und danach muss die Mauer neu wachsen (restart_build),
 layout:
  mov ax,[cs:vw]
  mov bx,[cs:vh]
@@ -2477,6 +2656,8 @@ layout:
  ret
 
 ; Reihenhoehe der Mauer fuer hit; Himmel sky je Zeile berechnen
+; Himmelsthema des Levels anwenden: Farbverlauf je Zeile in den Arbeitsblock
+; schreiben (mit Rasterung aus zwei Farben.
 theme:
  mov ax,[cs:rows]
  mul word [cs:sth]
@@ -2532,6 +2713,7 @@ theme:
  ret
 
 ; Umrisse der Huegel und der Wiese je Spalte
+; Huegel- und Wiesenlinie je Spalte berechnen und merken.
 hills:
  push es
  mov es,[cs:gseg]
@@ -2601,6 +2783,8 @@ hills:
  ret
 
 ; Sonne oder Mond, Wolken, Sterne, Blumen, Schmetterlinge, Schriftzug
+; Deko fuer das Level setzen: Sonne oder Mond, Wolken, Sterne, Blumen,
+; Fliegen und Schriftzug auf ihre Plaetze, je nach Himmelsthema.
 place_decor:
  mov bx,SLOT(S_SUN)
  call clear_slot
@@ -2767,6 +2951,8 @@ place_decor:
  mov [cs:logoy],ax
  ret
 
+; Alles neu malen: Tafelzustand uebernehmen, ganzes Fenster als ein Rechteck
+; zusammensetzen und die Leiste erneuern.
 paint_all:
  mov byte [cs:full],0
  mov al,[cs:panelwant]
@@ -2811,6 +2997,8 @@ paint_all:
  ret
 
 ; BX = Figur -> AX = x, DX = y, CX = Breite, SI = Hoehe; CF = 1: unsichtbar
+; Rechteck einer Figur auf dem Schirm bestimmen: Bildgroesse aus der
+; Bildtabelle, Position aus 1/16 Pixel in Pixel, an den Raendern
 slot_rect:
  mov al,[cs:bx+A_SPR]
  cmp al,NOSPR
@@ -2842,6 +3030,7 @@ slot_rect:
  ret
 
 ; Figur BX: ihr jetziges Aussehen als gezeichnet merken
+; Aktuelles Rechteck und Bild einer Figur als gezeichnet merken.
 remember:
  call slot_rect
  jnc .v
@@ -2856,6 +3045,10 @@ remember:
  ret
 
 ; Alles, was sich geaendert hat, neu zeichnen
+; Alle Veraenderungen eines Schritts zeichnen: Tafelwechsel, Figuren,
+; Kugeln, Pad und schmutzige Steine. Jede geaenderte Stelle wird im
+; Speicher neu zusammengesetzt und als ein Bitmap ausgegeben; das ist
+; der Grund, warum nichts flackert: nie wird erst geloescht.
 render_all:
  cmp byte [cs:panelchg],0
  je .np
@@ -2991,6 +3184,7 @@ render_all:
 
 ; BX = Kugel -> AX, DX = linke obere Ecke (Pixel), AX = NOX: unsichtbar.
 ; Das Bild haengt nur vom Ort ab: Kuller rollt.
+; Bildschirmrechteck einer Kugel bestimmen; freie Kugeln haben keins.
 ball_pos:
  cmp byte [cs:bx+B_ST],0
  je .no
@@ -3020,6 +3214,8 @@ ball_pos:
  ret
 
 ; ---- Pad: Aussehen in pf* festhalten; nur bei Aenderung zeichnen
+; Aussehen des Pads bestimmen: Lage, Breite und Gesicht (normal, traurig
+; nach Verlust, froehlich bei Geschenk).
 pad_look:
  mov ax,[cs:px]
  mov [cs:pfx],ax
@@ -3070,6 +3266,8 @@ pad_look:
 .r:
  mov [cs:pfl],bx
  ret
+; Gezeichnete Padlage merken, damit render_pad beim naechsten Schritt nur
+; die Differenz aus altem und neuem Rechteck neu zusammensetzt..
 pad_remember:
  mov ax,[cs:pfx]
  mov [cs:pox],ax
@@ -3078,6 +3276,8 @@ pad_remember:
  mov ax,[cs:pfl]
  mov [cs:pol],ax
  ret
+; Pad nur neu zeichnen, wenn es sich bewegt oder sein Aussehen geaendert
+; hat; sonst bleibt das Bild stehen und kostet keine Zeit..
 render_pad:
  call pad_look
  mov ax,[cs:pfx]
@@ -3118,6 +3318,8 @@ render_pad:
  jmp draw_rect
 
 ; Alle Figuren, die sich geaendert haben, neu zeichnen
+; Alle Figuren der Reihe nach (hinten nach vorn) pruefen: hat sich Bild oder
+; Lage geaendert, altes und neues Rechteck neu zusammen- setzen.
 render:
  mov bx,slots
 .l:
@@ -3226,6 +3428,8 @@ remember_only:
  jmp remember
 
 ; Gemerktes Rechteck der Figur BX zeichnen
+; Das gemerkte alte Rechteck einer Figur neu zusammensetzen, damit ihr
+; bisheriges Bild vom Schirm verschwindet, ohne dass es blitzt..
 draw_old:
  mov ax,[cs:bx+A_OX]
  mov cx,ax
@@ -3237,6 +3441,8 @@ draw_old:
 
 ; AX, BX, CX, DX = links, oben, rechts, unten (ausschliesslich):
 ; zuschneiden, die Tafel aussparen, zeichnen
+; Ein Rechteck des Spielfelds neu aufbauen: an den Raendern deckeln, in
+; Kacheln zerlegen (tiles).
 draw_rect:
  or ax,ax
  jns .c1
@@ -3314,6 +3520,8 @@ draw_rect:
  ret
 
 ; in Stuecken von hoechstens MAXR x MAXR
+; Grosses Rechteck in Teilbilder hoechstens MAXR mal MAXR zerlegen, weil der
+; Zusammensetz-Puffer nicht groesser ist.
 tiles:
  mov [cs:tl0],ax
  mov [cs:reg_y],bx
@@ -3349,6 +3557,10 @@ tiles:
  ret
 
 ; Ausschnitt reg_x, reg_y, cw x chh zusammensetzen und zeichnen
+; Ein Teilbild im Speicher zusammensetzen: erst Hintergrund (Himmel,
+; Huegel, Wiese), dann Steine, Pad, Figuren und Kugeln in Malreihen-
+; folge, jeweils nur der Ausschnitt, der ins Teilbild faellt.
+; Erst das fertige Bild geht auf den Schirm, deshalb flackert nichts.
 compose:
  push es
  mov es,[cs:gseg]
@@ -3399,6 +3611,8 @@ compose:
  jb .b
  call pack
  pop es
+; Fertiges Teilbild als Bitmap ausgeben: erst in 4-Bit-Zeilen packen (pack),
+; dann mit einem GrDrawBitmap an die Fensterposition setzen..
 blit:
  mov ax,[cs:reg_x]
  mov bx,[cs:reg_y]
@@ -3416,6 +3630,7 @@ blit:
  ret
 
 ; AX, BX: Spielfeld -> Fenster
+; Spielfeld-Pixel in Fenster-Punkte umrechnen: bei Doppelpixeln verdoppeln.
 to_screen:
  cmp word [cs:scale],1
  je .s
@@ -3427,6 +3642,8 @@ to_screen:
  ret
 
 ; Bild AL, AH = gespiegelt, bei CX, DX (Pixel), Farbtabelle SI
+; Einzelnes Bild an einer Stelle in den Zusammensetz-Puffer setzen, ueber
+; eine Hilfsfigur (tmpslot).
 put_spr:
  mov bx,tmpslot
  mov [cs:bx+A_SPR],al
@@ -3439,6 +3656,8 @@ put_spr:
  jmp put_slot
 
 ; Himmel, Huegel und Wiese in O_COMP
+; Hintergrund eines Teilbilds fuellen: je Zeile Himmelsfarbe mit Rasterung,
+; unter der Huegellinie Huegel- und Wiesenfarben je Spalte.
 put_bg:
  push ds
  push es
@@ -3496,6 +3715,7 @@ put_bg:
 
 ; Rechteck AX, BX bis CX, DX (ausschliesslich, Pixel des Spielfelds) in O_COMP,
 ; Farben [fc] (gerade x+y) und [fc+1]. Erhaelt SI, DI, BP.
+; Gefuelltes Rechteck in den Puffer, an den Teilbildraendern beschnitten.
 frect:
  cmp ax,[cs:reg_x]
  jge .a
@@ -3579,6 +3799,8 @@ frect:
  mov word [cs:fc],(%1)*0x101
 %endmacro
 
+; Gesicht auf Stein oder Pad setzen: Augen und Mund aus kleinen Rechtecken,
+; Blickrichtung je nach facek.
 fface:
  cmp byte [cs:facek],0
  je .n
@@ -3594,6 +3816,7 @@ fface:
  jmp frect
 
 ; Die Steine, die den Ausschnitt beruehren
+; Alle Steine, die ins Teilbild ragen, hineinzeichnen.
 put_cells:
  mov ax,[cs:reg_y]
  sub ax,[cs:gy]
@@ -3649,6 +3872,10 @@ put_cells:
  ret
 
 ; Stein DI im Feld pcx, py. Beim Aufbau waechst er aus der Mitte.
+; Einen Stein aus Rechtecken zeichnen: Flaeche mit Rasterfarben, Licht-
+; und Schattenkante, Gesicht, beim Wachsen nur der schon gewachsene
+; Teil. Silber und Geschenk haben eigene Farben bzw. ein Zeichen.
+; Weil gerechnet statt kopiert wird, passt der Stein in jede Groesse.
 put_brick:
  mov bl,[cs:cgrow+di]
  xor bh,bh
@@ -3798,6 +4025,8 @@ put_brick:
  ret
 
 ; ---- Pad "Hopsa" in O_COMP: Zustand pfx, pfw, pfl
+; Pad aus Rechtecken zeichnen: Koerper mit Licht und Schatten, Gesicht in
+; der Mitte.
 put_pad:
  mov ax,[cs:padtop]
  sub ax,4
@@ -3957,6 +4186,8 @@ put_pad:
  ret
 
 ; Figur BX in O_COMP, auf den Ausschnitt zugeschnitten. ES = Speicherblock
+; Figurenbild in den Puffer kopieren: durchsichtige Pixel (TRANSP)
+; auslassen, bei Spiegelung rueckwaerts lesen.
 put_slot:
  call slot_rect
  jc .no
@@ -4056,6 +4287,8 @@ put_slot:
  ret
 
 ; O_COMP -> 4-Bit-Bitmap bei O_BMP, ein- oder zweifach
+; Zusammengesetztes Teilbild (ein Byte je Pixel) in das Bitmap-Format von
+; GEOS packen: Kopf mit Breite/Hoehe und je zwei Pixel ein Byte.
 pack:
  push ds
  push bp
@@ -4114,6 +4347,7 @@ pack:
  ret
 
 ; Bild AL einzeln auf Farbe AH bei CX, DX (Spielfeld, auch Leiste und Tafel)
+; Kleines Bild direkt auf den Schirm setzen, etwa Herzen in der Leiste.
 icon:
  mov bx,tmpslot
  mov [cs:bx+A_SPR],al
@@ -4145,12 +4379,15 @@ icon:
  jmp blit
 
 ; ---- GEOS-Aufrufe, die DI (GState) erhalten
+; Fuellfarbe fuer direkte Rechtecke setzen (Leiste, Tafel, Info).
 set_area:
  push di
  xor ah,ah
  KCALL 355                       ; GrSetAreaColor
  pop di
  ret
+; Textfarbe im aktuellen Grafikzustand setzen; getrennt von der Fuellfarbe,
+; weil GEOS beides unabhaengig fuehrt..
 set_text_color:
  mov di,[cs:gstate]
  push di
@@ -4158,6 +4395,7 @@ set_text_color:
  KCALL 359                       ; GrSetTextColor
  pop di
  ret
+; Rechteck direkt auf den Schirm fuellen (nicht ueber den Puffer).
 fill_rect:
  push di
  KCALL 336                       ; GrFillRect
@@ -4165,6 +4403,8 @@ fill_rect:
  ret
 
 ; Rechteck in Farbe [col], Spielfeld-Koordinaten AX, BX, CX, DX
+; Rahmen mit Licht- und Schattenkante direkt zeichnen, fuer Tafel und
+; Leiste.
 box:
  push cx
  push dx
@@ -4191,6 +4431,8 @@ box:
  jmp fill_rect
 
 ; Berkeley 12 (doppelt: 24)
+; Berkeley in 12 Punkt (mal Massstab) einstellen und die passende
+; Breitentabelle merken, damit center_at richtig zentriert..
 font12:
  mov ax,12
  mul word [cs:scale]
@@ -4209,8 +4451,11 @@ font12:
  ret
 
 ; buf bei AX, BX (Spielfeld)
+; Text aus dem Puffer buf an Spielfeld-Koordinaten ausgeben; to_screen
+; rechnet in Fenster-Punkte um, text_abs macht die eigentliche Ausgabe..
 text:
  call to_screen
+; Text aus buf direkt an Fenster-Punkten ausgeben.
 text_abs:
  mov cx,[cs:blen]
  jcxz .r
@@ -4225,6 +4470,8 @@ text_abs:
  ret
 
 ; buf um AX herum zentriert, BX = y im Spielfeld
+; Text aus buf mittig um einen Punkt ausgeben: Breite aus der Berkeley-
+; Tabelle summieren und um die halbe Breite versetzt starten..
 center_at:
  call to_screen
  push ax
@@ -4253,6 +4500,7 @@ center_at:
  jmp text_abs
 
 ; ---- Textpuffer
+; Textpuffer leeren.
 buf_reset:
  mov word [cs:blen],0
  ret
@@ -4301,6 +4549,8 @@ buf_new:                          ; leeren und Text SI hinein
  mov dx,%4
  call box
 %endmacro
+; Leiste oben nur neu malen, wenn sich etwas geaendert hat (huddirty- Bits
+; fuer Level, Punkte, Herzen, Mitteilung).
 paint_hud:
  cmp byte [cs:huddirty],0
  jne .do
@@ -4429,6 +4679,8 @@ paint_hud:
  mov bx,%1
  call panel_line
 %endmacro
+; Tafel in der Mitte malen: Rahmen, drei Zeilen je nach Zustand aus pantab
+; und ggf.
 paint_panel:
  PBOX 0,0
  PBOX 1,15
@@ -4474,6 +4726,8 @@ paint_panel:
  mov si,[cs:pantab+di+4]
  LINE12 58,11
  ret
+; Eine Tafelzeile mittig ausgeben: y relativ zur Tafel, x ist die
+; Tafelmitte; center_at erledigt die Zentrierung ueber die Textbreite..
 panel_line:                        ; buf mittig, BX = y in der Tafel
  add bx,[cs:pny0]
  mov ax,[cs:pnx0]
@@ -4482,6 +4736,7 @@ panel_line:                        ; buf mittig, BX = y in der Tafel
 
 ; ---------------------------------------------------------------- Spielstand
 %define SAVELEN 6
+; Ins STATE-Verzeichnis wechseln, wo GeoWorks Spielstaende ablegt.
 goto_state:
  mov ax,0
  KCALL 76
@@ -4490,6 +4745,8 @@ goto_state:
  KCALL 51                        ; FileSetCurrentPath
  ret
 
+; Spielstand laden, falls vorhanden: Rekord, Tempo und Ton uebernehmen,
+; fehlende oder zu kurze Datei einfach ignorieren und mit Vorgaben starten.
 load_game:
  push ds
  push cs
@@ -4524,6 +4781,8 @@ load_game:
  pop ds
  ret
 
+; Spielstand schreiben: Rekord, Tempo und Ton in KULLERB.SAV im STATE-
+; Verzeichnis.
 save_game:
  push ds
  push cs
@@ -4599,15 +4858,21 @@ pantab:    dw t_a1,t_a2,t_a3
            dw t_pause,t_pause2,t_pause3
            dw t_clear,t_have,t_next
            dw t_over,t_have,t_again
+; Handler-Tabelle: Index ist die T_-Art der Figur, Eintrag ihre Schritt-
+; Routine.
 handlers:  dw h_stat,h_stat,h_cloud,h_twk,h_flow,h_fly,h_shard,h_poff,h_item,h_logo
 
 ; Himmel: Zahl der Stufen, Farben von oben nach unten (die letzte doppelt),
 ; ab +8 je zwei Rasterfarben fuer Huegel, Wiese und deren Kante
+; Himmelsthemen als Daten: Zahl der Farbstufen, Farben von oben nach unten
+; und die Rasterfarben fuer Huegel, Wiese und Kante.
 skytab:    dw sky_day,sky_eve,sky_night,sky_morn
 sky_day:   db 2, 9,11,15,15, 0,0,0, 2,3, 10,2, 15,15
 sky_eve:   db 4, 1,5,13,14,14, 0,0, 2,5, 2,2, 10,10
 sky_night: db 2, 0,1,9,9, 0,0,0, 1,2, 2,0, 10,10
 sky_morn:  db 3, 3,11,15,14,14, 0,0, 10,3, 10,10, 14,14
+; Rastermuster fuer Farbverlaeufe: entscheidet je Pixelposition, ob die
+; hellere oder dunklere Farbe genommen wird.
 bayer:     db 0,4, 6,2, 1,5, 7,3
 ; Steine: Flaeche (Raster aus zwei Farben), Licht, Schatten
 brickcol:  db 12,12,15,4            ; rot
@@ -4634,6 +4899,7 @@ shardmaps:
  SMAP 13,15,5
  SMAP 7,15,8
  SMAP 14,15,5
+; Farbtabelle ohne Umsetzung: jede Farbe bleibt sie selbst.
 identity:  db 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
 twktab:    db SP_TWK0,SP_TWK1,SP_TWK2,SP_TWK2,SP_TWK1,SP_TWK0
            times 10 db SP_TWK0
@@ -4720,6 +4986,8 @@ pitch:
 
 ; ---------------------------------------------------------------- Variablen
  align 2
+; Ab hier stehen alle veraenderlichen Daten des Spiels mit ihren
+; Startwerten.
 var_start:
 inited:   db 0
 snd_brick: TON 523,2                ; Ton der Serie, die Hoehe setzt damage
